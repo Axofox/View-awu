@@ -15,7 +15,7 @@
   input{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 12px;border-radius:8px;min-width:220px}
   select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 12px;border-radius:8px;font:inherit}
   select:focus{outline:2px solid var(--accent);outline-offset:1px}
-  .ally{display:inline-block;font-size:12px;font-weight:600;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+  .ally{font-size:13px;font-weight:600;color:var(--accent)}
   input:focus{outline:2px solid var(--accent);outline-offset:1px}
   .count{color:var(--muted)}
   .wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
@@ -92,7 +92,6 @@
 const COLS = [
   {k:"name",   label:"Name"},
   {k:"uid",    label:"Game ID"},
-  {k:"ally",   label:"Alliance"},
   {k:"rank",   label:"Rank",  num:true},
   {k:"power",  label:"Power", num:true},
   {k:"tc",     label:"TC",    num:true},
@@ -101,12 +100,15 @@ const COLS = [
   {k:"gear",   label:"Hero gear", num:true, title:"Average upgrade level (+N) of the gear on the 5 arena heroes"},
   {k:"gearGrowth", label:"Gear 7d", num:true, title:"Change in average hero gear level in the last 7 days"},
 ];
+// The game shows the alliance tag in front of a name, e.g. "[VIP]Name". The page
+// already shows it after the name, so drop it here.
+const stripTag = n => n == null ? n : String(n).replace(/^\s*[\[(【［]\s*[A-Za-z0-9]{2,4}\s*[\])】］]\s*/, "") || String(n);
 // MightPulse field names are not verified, so try several likely keys.
 const pick = (o, keys) => { for (const k of keys) if (o[k] != null) return o[k]; return null; };
 function normalize(m){
   return {
     uid: String(pick(m, ["governor_id","uid","id"])),
-    name: pick(m, ["nick_name","name","nickname","player_name","playerName"]) ?? "?",
+    name: stripTag(pick(m, ["nick_name","name","nickname","player_name","playerName"])) ?? "?",
     ally: pick(m, ["alliance","alliance_tag","tag"]) ?? "",
     rank: Number(String(pick(m, ["alliance_rank_label","alliance_rank","rank_label","rank","role"]) ?? "").replace(/\D/g,"")) || null,
     power: Number(pick(m, ["power","total_power","totalPower"])) || 0,
@@ -153,9 +155,8 @@ function render(){
   });
   $("count").textContent = `${list.length} of ${rows.length} members`;
   $("body").innerHTML = list.length ? list.map(r => `<tr>
-    <td><button class="name" aria-expanded="${open.has(r.uid)}" data-uid="${esc(r.uid)}">${esc(r.name)}</button>${historyLoaded?`<button class="tip${weekGrew(r)?" grew":""}" data-tip="${esc(r.uid)}" aria-label="What grew in the last 7 days for ${esc(r.name)}">${weekGrew(r)?"↑":"i"}</button>`:""}${r.joined?`<span class="new" title="Joined ${esc(r.joined)}">NEW</span>`:""}</td>
+    <td><button class="name" aria-expanded="${open.has(r.uid)}" data-uid="${esc(r.uid)}">${esc(r.name)}</button>${r.ally?` <span class="ally" title="Alliance">[${esc(r.ally)}]</span>`:""}${historyLoaded?`<button class="tip${weekGrew(r)?" grew":""}" data-tip="${esc(r.uid)}" aria-label="What grew in the last 7 days for ${esc(r.name)}">${weekGrew(r)?"↑":"i"}</button>`:""}${r.joined?`<span class="new" title="Joined ${esc(r.joined)}">NEW</span>`:""}</td>
     <td class="num gid-cell">${esc(r.uid)}<button class="copy" data-copy="${esc(r.uid)}" aria-label="Copy game ID ${esc(r.uid)}">Copy</button></td>
-    <td><span class="ally">${esc(r.ally||"-")}</span></td>
     <td>${r.rank?`<span class="badge${r.rank===5?" r5":""}">R${r.rank}</span>`:"-"}</td>
     <td class="num">${fmt(r.power)}</td>
     <td class="num">${tcLabel(r.tc)}</td>
@@ -194,7 +195,7 @@ let gearState = "idle";
 function renderLog(log, byId){
   const weekAgo = new Date(Date.now()-7*864e5).toISOString().slice(0,10);
   for (const e of log) if (e.date >= weekAgo) for (const j of e.joined) { const r = byId.get(String(j.id)); if (r && !r.joined) r.joined = e.date; }
-  const name = w => `<b>${esc(w.name ?? w.id)}</b>${w.alliance?` <span class="ally">${esc(w.alliance)}</span>`:""} <span class="q">${fmt(w.power)}</span>`;
+  const name = w => `<b>${esc(stripTag(w.name) ?? w.id)}</b>${w.alliance?` <span class="ally">[${esc(w.alliance)}]</span>`:""} <span class="q">${fmt(w.power)}</span>`;
   $("log").innerHTML = log.length
     ? `<ol>${log.map(e => `<li><div class="day">${esc(e.date)} <span class="q">(since ${esc(e.since)})</span></div>`
         + e.joined.map(w => `<div><span class="tag in">Joined</span>${name(w)}</div>`).join("")
