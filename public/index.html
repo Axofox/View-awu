@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BlackBulls AWU Tracker</title>
+<title>Kingdom 2271 · VIP &amp; FRY Tracker</title>
 <style>
   :root{--bg:#0b0f12;--panel:#12181d;--line:#1f2a31;--text:#e6edf0;--muted:#8a9aa3;--accent:#2dd4bf}
   *{box-sizing:border-box}
@@ -13,6 +13,9 @@
   .sub{color:var(--muted);margin:2px 0 16px}
   .bar{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
   input{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 12px;border-radius:8px;min-width:220px}
+  select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 12px;border-radius:8px;font:inherit}
+  select:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .ally{display:inline-block;font-size:12px;font-weight:600;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
   input:focus{outline:2px solid var(--accent);outline-offset:1px}
   .count{color:var(--muted)}
   .wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
@@ -62,11 +65,13 @@
 </head>
 <body>
 <main>
-  <h1>BlackBulls <span>[AWU]</span></h1>
-  <p class="sub" id="sub">Kingshot · Kingdom 2206 · Alliance tracker</p>
+  <h1><span>[VIP]</span> &amp; <span>[FRY]</span></h1>
+  <p class="sub" id="sub">Kingshot · Kingdom 2271 · Alliance tracker</p>
   <div class="bar">
     <label class="sr" for="q" style="position:absolute;left:-9999px">Filter members</label>
     <input id="q" type="search" placeholder="Filter by name or game ID">
+    <label for="ally">Alliance</label>
+    <select id="ally"><option value="">All</option><option>VIP</option><option>FRY</option></select>
     <span class="count" id="count"></span>
     <button id="refresh">Refresh</button>
     <span class="updated" id="updated" aria-live="polite"></span>
@@ -87,6 +92,7 @@
 const COLS = [
   {k:"name",   label:"Name"},
   {k:"uid",    label:"Game ID"},
+  {k:"ally",   label:"Alliance"},
   {k:"rank",   label:"Rank",  num:true},
   {k:"power",  label:"Power", num:true},
   {k:"tc",     label:"TC",    num:true},
@@ -101,6 +107,7 @@ function normalize(m){
   return {
     uid: String(pick(m, ["governor_id","uid","id"])),
     name: pick(m, ["nick_name","name","nickname","player_name","playerName"]) ?? "?",
+    ally: pick(m, ["alliance","alliance_tag","tag"]) ?? "",
     rank: Number(String(pick(m, ["alliance_rank_label","alliance_rank","rank_label","rank","role"]) ?? "").replace(/\D/g,"")) || null,
     power: Number(pick(m, ["power","total_power","totalPower"])) || 0,
     tc: Number(pick(m, ["town_center_level","tc_level","tcLevel","tc","level"])) || null,
@@ -138,7 +145,8 @@ function val(r,k){ return k==="uid" ? Number(r.uid) : r[k]; }
 function render(){
   hideTip();
   const q = $("q").value.trim().toLowerCase();
-  const list = rows.filter(r => r.name.toLowerCase().includes(q) || r.uid.includes(q)).sort((a,b) => {
+  const ally = $("ally").value;
+  const list = rows.filter(r => (!ally || r.ally === ally) && (r.name.toLowerCase().includes(q) || r.uid.includes(q))).sort((a,b) => {
     const x = val(a,sort.k), y = val(b,sort.k);
     if (x==null && y==null) return 0; if (x==null) return 1; if (y==null) return -1;
     return (x>y?1:x<y?-1:0)*sort.dir;
@@ -147,6 +155,7 @@ function render(){
   $("body").innerHTML = list.length ? list.map(r => `<tr>
     <td><button class="name" aria-expanded="${open.has(r.uid)}" data-uid="${esc(r.uid)}">${esc(r.name)}</button>${historyLoaded?`<button class="tip${weekGrew(r)?" grew":""}" data-tip="${esc(r.uid)}" aria-label="What grew in the last 7 days for ${esc(r.name)}">${weekGrew(r)?"↑":"i"}</button>`:""}${r.joined?`<span class="new" title="Joined ${esc(r.joined)}">NEW</span>`:""}</td>
     <td class="num gid-cell">${esc(r.uid)}<button class="copy" data-copy="${esc(r.uid)}" aria-label="Copy game ID ${esc(r.uid)}">Copy</button></td>
+    <td><span class="ally">${esc(r.ally||"-")}</span></td>
     <td>${r.rank?`<span class="badge${r.rank===5?" r5":""}">R${r.rank}</span>`:"-"}</td>
     <td class="num">${fmt(r.power)}</td>
     <td class="num">${tcLabel(r.tc)}</td>
@@ -185,14 +194,15 @@ let gearState = "idle";
 function renderLog(log, byId){
   const weekAgo = new Date(Date.now()-7*864e5).toISOString().slice(0,10);
   for (const e of log) if (e.date >= weekAgo) for (const j of e.joined) { const r = byId.get(String(j.id)); if (r && !r.joined) r.joined = e.date; }
-  const name = w => `<b>${esc(w.name ?? w.id)}</b> <span class="q">${fmt(w.power)}</span>`;
+  const name = w => `<b>${esc(w.name ?? w.id)}</b>${w.alliance?` <span class="ally">${esc(w.alliance)}</span>`:""} <span class="q">${fmt(w.power)}</span>`;
   $("log").innerHTML = log.length
     ? `<ol>${log.map(e => `<li><div class="day">${esc(e.date)} <span class="q">(since ${esc(e.since)})</span></div>`
         + e.joined.map(w => `<div><span class="tag in">Joined</span>${name(w)}</div>`).join("")
         + e.left.map(w => `<div><span class="tag out">Left</span>${name(w)}</div>`).join("")
+        + (e.moved||[]).map(w => `<div><span class="tag rk">Moved</span>${name(w)} <span class="q">${esc(w.from)} → ${esc(w.to)}</span></div>`).join("")
         + e.rank.map(w => `<div><span class="tag rk">${w.to > w.from ? "Promoted" : "Demoted"}</span>${name(w)} <span class="q">R${w.from} → R${w.to}</span></div>`).join("")
         + `</li>`).join("")}</ol>`
-    : `<p class="q">No changes yet. Members who join, leave or change rank will be listed here, checked once a day.</p>`;
+    : `<p class="q">No changes yet. Members who join, leave, change rank or move between VIP and FRY will be listed here, checked once a day.</p>`;
 }
 // 7-day summary for the circle next to each name: compares the oldest snapshot in
 // the last 7 days with the newest one, for every metric both snapshots have.
@@ -319,8 +329,11 @@ async function load(force){
       return o ? {...r, vip:o.vip, gov:o.gov, heroes:o.heroes, gear:o.gear, growth:o.growth, points:o.points} : r;
     });
     rosterAt = data.cached_at ?? null;
-    const a = data.alliance;
-    if (a) $("sub").textContent = `Kingshot · Kingdom 2206 · ${fmt(a.power)} power · kingdom rank #${a.power_rank}`;
+    const al = data.alliances || [];
+    if (al.length) $("sub").textContent = "Kingshot · Kingdom 2271 · "
+      + al.map(a => `[${a.tag}] ${fmt(a.power)} power${a.power_rank?` · rank #${a.power_rank}`:""}`).join(" · ");
+    const missing = (data.errors || []).map(e => `[${e.tag}]`);
+    if (missing.length) $("sub").textContent += ` · couldn't load ${missing.join(" and ")}, try Refresh`;
     render();
     await Promise.all([early || loadGear(force), loadHistory()]);
     checkedAt = new Date();
@@ -366,6 +379,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); }
 document.addEventListener("click", e => { if (tipFor && !e.target.closest("button.tip")) hideTip(); });
 addEventListener("scroll", hideTip, true); addEventListener("resize", hideTip);
 $("q").addEventListener("input", render);
+$("ally").addEventListener("change", render);
 $("refresh").addEventListener("click", () => load(true));
 renderHead(); load(false);
 </script>

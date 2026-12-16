@@ -1,8 +1,8 @@
 // Server-side proxy for the official MightPulse API (https://api.mightpulse.com).
 // The API key lives in the Netlify env var MIGHTPULSE_API_KEY and never reaches the browser.
 const BASE = "https://api.mightpulse.com/v1";
-const KID = "2206"; // kingdom
-const TAG = "AWU"; // alliance tag (case-sensitive)
+const KID = "2271"; // kingdom
+const TAGS = ["VIP", "FRY"]; // alliance tags (case-sensitive); members of all of them are listed
 
 exports.handler = async (event) => {
   const key = process.env.MIGHTPULSE_API_KEY;
@@ -24,22 +24,40 @@ exports.handler = async (event) => {
   }
 };
 
-// Roster with name, power, Town Center and rank: one call.
+// Roster with name, power, Town Center and rank: one call per alliance, merged.
+// Each member carries the tag of the alliance they are in. If one alliance fails,
+// the others are still shown and the failure is listed in `errors`.
 async function members(headers, fresh) {
-  const res = await get(`${BASE}/alliances/${KID}/${TAG}?include=info,members_base`, headers, fresh);
-  if (!res.ok) return upstreamError(res);
-  const data = await res.json();
+  const results = await Promise.all(
+    TAGS.map(async (tag) => {
+      try {
+        const res = await get(`${BASE}/alliances/${KID}/${tag}?include=info,members_base`, headers, fresh);
+        if (!res.ok) return { tag, error: await upstreamError(res) };
+        return { tag, data: await res.json() };
+      } catch (err) {
+        return { tag, error: json(502, { error: "Upstream fetch failed", detail: String(err) }) };
+      }
+    })
+  );
+  const good = results.filter((r) => r.data);
+  if (!good.length) return results[0].error;
+  // Oldest copy wins, so the page never claims the data is fresher than it is.
+  const cached = good.map((r) => r.data.cached_at).filter(Boolean).sort();
   return ok(fresh, {
-    alliance: data.alliance,
-    cached_at: data.cached_at,
-    fresh: data.fresh,
-    members: (data.members || []).map((m) => ({
-      governor_id: m.governor_id,
-      nick_name: m.nick_name,
-      power: m.power,
-      town_center_level: m.town_center_level,
-      alliance_rank: m.alliance_rank,
-    })),
+    alliances: good.map((r) => ({ tag: r.tag, ...(r.data.alliance || {}) })),
+    errors: results.filter((r) => r.error).map((r) => ({ tag: r.tag, status: r.error.statusCode })),
+    cached_at: cached[0] ?? null,
+    fresh: good.every((r) => r.data.fresh),
+    members: good.flatMap((r) =>
+      (r.data.members || []).map((m) => ({
+        governor_id: m.governor_id,
+        nick_name: m.nick_name,
+        power: m.power,
+        town_center_level: m.town_center_level,
+        alliance_rank: m.alliance_rank,
+        alliance: r.tag,
+      }))
+    ),
   });
 }
 

@@ -1,21 +1,26 @@
 import { getStore } from "@netlify/blobs";
 
 const BASE = "https://api.mightpulse.com/v1";
-const KID = "2206"; // kingdom
-const TAG = "AWU"; // alliance tag (case-sensitive)
+export const KID = "2271"; // kingdom
+export const TAGS = ["VIP", "FRY"]; // alliance tags (case-sensitive)
 
 // One Netlify Blobs entry per UTC day, key "YYYY-MM-DD":
 // { date, members: { [governor_id]: { n: name, p: power, g: avg hero gear level, r: rank 1-5,
-//   t: Town Center level, k: kills, gg: governor gear score (null when hidden) } } }
+//   t: Town Center level, k: kills, gg: governor gear score (null when hidden), a: alliance tag } } }
 export type DaySnapshot = {
   date: string;
   members: Record<
     string,
-    { n: string | null; p: number; g: number | null; r?: number | null; t?: number | null; k?: number | null; gg?: number | null }
+    {
+      n: string | null; p: number; g: number | null; r?: number | null; t?: number | null;
+      k?: number | null; gg?: number | null; a?: string | null;
+    }
   >;
 };
 
-export const historyStore = () => getStore("power-history");
+// One store per kingdom, so the old Kingdom 2206 [AWU] history is kept apart and
+// doesn't show up as everyone leaving and joining at once.
+export const historyStore = () => getStore(`power-history-${KID}`);
 export const today = () => new Date().toISOString().slice(0, 10);
 
 // Average enhancement level (+N) across every gear piece on the arena heroes.
@@ -35,12 +40,19 @@ export async function takeSnapshot(): Promise<number> {
   if (!key) throw new Error("MIGHTPULSE_API_KEY is not set");
   const headers = { Accept: "application/json", Authorization: `Bearer ${key}` };
 
-  const res = await fetch(`${BASE}/alliances/${KID}/${TAG}?include=info,members_base`, {
-    headers,
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`MightPulse returned ${res.status}`);
-  const roster = ((await res.json()).members || []).filter((m: any) => m.governor_id && m.power);
+  // Every alliance must answer: a day saved with one alliance missing would read
+  // as all its members leaving, then joining again the next day.
+  const lists = await Promise.all(
+    TAGS.map(async (tag) => {
+      const res = await fetch(`${BASE}/alliances/${KID}/${tag}?include=info,members_base`, {
+        headers,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) throw new Error(`MightPulse returned ${res.status} for [${tag}]`);
+      return ((await res.json()).members || []).map((m: any) => ({ ...m, alliance: tag }));
+    })
+  );
+  const roster = lists.flat().filter((m: any) => m.governor_id && m.power);
   if (!roster.length) return 0;
 
   const ids: string[] = roster.map((m: any) => String(m.governor_id));
@@ -80,6 +92,7 @@ export async function takeSnapshot(): Promise<number> {
       r: m.alliance_rank ?? null,
       t: m.town_center_level ?? null,
       k: m.kills ?? null,
+      a: m.alliance,
       g: gear.has(id) ? gear.get(id)!.g : earlier?.members[id]?.g ?? null,
       gg: gear.has(id) ? gear.get(id)!.gg : earlier?.members[id]?.gg ?? null,
     };
