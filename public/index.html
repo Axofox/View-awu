@@ -92,7 +92,6 @@
 const COLS = [
   {k:"name",   label:"Name"},
   {k:"uid",    label:"Game ID"},
-  {k:"ally",   label:"Alliance"},
   {k:"rank",   label:"Rank",  num:true},
   {k:"power",  label:"Power", num:true},
   {k:"tc",     label:"TC",    num:true},
@@ -153,9 +152,8 @@ function render(){
   });
   $("count").textContent = `${list.length} of ${rows.length} members`;
   $("body").innerHTML = list.length ? list.map(r => `<tr>
-    <td><button class="name" aria-expanded="${open.has(r.uid)}" data-uid="${esc(r.uid)}">${esc(r.name)}</button>${historyLoaded?`<button class="tip${weekGrew(r)?" grew":""}" data-tip="${esc(r.uid)}" aria-label="What grew in the last 7 days for ${esc(r.name)}">${weekGrew(r)?"↑":"i"}</button>`:""}${r.joined?`<span class="new" title="Joined ${esc(r.joined)}">NEW</span>`:""}</td>
+    <td><button class="name" aria-expanded="${open.has(r.uid)}" data-uid="${esc(r.uid)}">${esc(r.name)}</button>${r.ally?` <span class="ally" title="Alliance">${esc(r.ally)}</span>`:""}${historyLoaded?`<button class="tip${weekGrew(r)?" grew":""}" data-tip="${esc(r.uid)}" aria-label="What grew in the last 7 days for ${esc(r.name)}">${weekGrew(r)?"↑":"i"}</button>`:""}${r.joined?`<span class="new" title="Joined ${esc(r.joined)}">NEW</span>`:""}</td>
     <td class="num gid-cell">${esc(r.uid)}<button class="copy" data-copy="${esc(r.uid)}" aria-label="Copy game ID ${esc(r.uid)}">Copy</button></td>
-    <td><span class="ally">${esc(r.ally||"-")}</span></td>
     <td>${r.rank?`<span class="badge${r.rank===5?" r5":""}">R${r.rank}</span>`:"-"}</td>
     <td class="num">${fmt(r.power)}</td>
     <td class="num">${tcLabel(r.tc)}</td>
